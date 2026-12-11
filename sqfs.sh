@@ -1,27 +1,51 @@
 
-cd ~/farson/build/terminal || exit 1
+#!/usr/bin/env bash
+set -Eeuo pipefail
 
-echo "===== 1. PACKAGE LIST ====="
-grep -n '^user-setup$' config/package-lists/*.list.chroot
+cd ~/farson/build/terminal
 
-echo
-echo "===== 2. BUILD CHROOT PACKAGE STATUS ====="
+CHROOT="$PWD/chroot"
 
-if sudo grep -q '^Package: user-setup$' chroot/var/lib/dpkg/status; then
-    echo "[FOUND] user-setup is installed in the build chroot"
-    sudo grep -A8 '^Package: user-setup$' chroot/var/lib/dpkg/status
-else
-    echo "[MISSING] user-setup is NOT installed in the build chroot"
+if [[ ! -f "$CHROOT/var/lib/dpkg/status" ]]; then
+    echo "[ERROR] Existing build chroot is invalid."
+    exit 1
 fi
 
-echo
-echo "===== 3. HOST PACKAGE AVAILABILITY ====="
-apt-cache policy user-setup
+cleanup() {
+    echo "[INFO] Cleaning temporary mounts..."
+    sudo umount "$CHROOT/etc/resolv.conf" 2>/dev/null || true
+    sudo umount -R "$CHROOT/sys" 2>/dev/null || true
+    sudo umount -R "$CHROOT/proc" 2>/dev/null || true
+    sudo umount -R "$CHROOT/dev" 2>/dev/null || true
+}
+
+trap cleanup EXIT
+
+echo "[INFO] Mounting required system files..."
+
+sudo mount --rbind /dev "$CHROOT/dev"
+sudo mount --make-rslave "$CHROOT/dev"
+
+sudo mount --rbind /proc "$CHROOT/proc"
+sudo mount --make-rslave "$CHROOT/proc"
+
+sudo mount --rbind /sys "$CHROOT/sys"
+sudo mount --make-rslave "$CHROOT/sys"
+
+sudo mount --bind /etc/resolv.conf "$CHROOT/etc/resolv.conf"
+
+echo "[INFO] Updating package indexes inside chroot..."
+
+sudo chroot "$CHROOT" apt-get update
+
+echo "[INFO] Installing user-setup..."
+
+sudo chroot "$CHROOT" apt-get install -y user-setup
+
+echo "[INFO] Verifying installation..."
+
+sudo chroot "$CHROOT" dpkg-query -W \
+    -f='${Package} ${Status} ${Version}\n' user-setup
 
 echo
-echo "===== 4. BUILD LOG REFERENCES ====="
-sudo grep -i 'user-setup' build.log 2>/dev/null | tail -30 || true
-
-echo
-echo "===== 5. BUILD DIRECTORY ====="
-ls -ld chroot config/package-lists
+echo "[SUCCESS] user-setup installation verified."
