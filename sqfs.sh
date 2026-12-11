@@ -1,25 +1,8 @@
-cd ~/farson
 
-ISO=$(find "$PWD/build/terminal" \
-    -type f -name "*.iso" -print -quit)
+echo "===== TERMINAL PACKAGE LIST ====="
+grep -nE '^(user-setup|live-config|live-config-systemd)$' \
+build/terminal/config/package-lists/*.list.chroot
 
-TMP=$(mktemp -d)
-
-sudo mount -o loop,ro "$ISO" "$TMP" || exit 1
-
-SQFS=$(sudo find "$TMP" \
-    -type f -name "*.squashfs" -print -quit)
-
-echo "Checking user-setup in Terminal ISO..."
-
-sudo unsquashfs -cat "$SQFS" var/lib/dpkg/status |
-awk '
-/^Package: (user-setup|live-config|live-config-systemd)$/ {
-    print_package=1
-}
-print_package {print}
-/^$/ {print_package=0}
-'
-
-sudo umount "$TMP"
-rmdir "$TMP"
+echo "===== DESKTOP PACKAGE LIST ====="
+grep -nE '^(user-setup|live-config|live-config-systemd)$' \
+build/desktop/config/package-lists/*.list.chroot
